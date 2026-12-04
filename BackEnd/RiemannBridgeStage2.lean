@@ -17,6 +17,8 @@ Convention: `P = a + b`, `Δ = a - b`, `λ = ab`, `A = ab/2`; hence
 is included explicitly in the proposition.
 -/
 
+noncomputable section
+
 namespace BudgetLawStage2
 
 /-- The area under the convention `A = ab/2`. -/
@@ -31,7 +33,8 @@ theorem budget_identity (a b : ℂ) :
 /-- Pairing A has normalized whole `P = 1`. -/
 theorem pairingA_budget (s : ℂ) :
     (1 : ℂ) ^ 2 = (2 * s - 1) ^ 2 + 8 * area s (1 - s) := by
-  simpa [area] using budget_identity s (1 - s)
+  dsimp [area]
+  ring
 
 /-- Vertex form `s(1-s) = 1/4 - (s-1/2)^2`. -/
 theorem vertex_form (s : ℂ) :
@@ -195,3 +198,5 @@ theorem theorem3_at_each_nonreal_zero
   exact theorem3_coordinate_characterization s.re s.im (hNonreal s hs)
 
 end BudgetLawStage2
+
+end
