@@ -7,6 +7,11 @@ This file formalizes the supplied coordinate characterization. It proves
 that, for a nonreal point, each listed *coordinate condition* is equivalent
 to lying on `Re(s) = 1/2`.
 
+Recorded status:
+
+Lean accepted Stage 2; the axiom check exited 0 with propext, Classical.choice, and Quot.sound.
+
+I revised comments in Stage 1 and Stage 2
 
 Convention: `P = a + b`, `Δ = a - b`, `λ = ab`, `A = ab/2`; hence
 `P^2 = Δ^2 + 8*A`. In Pairing A, `b = 1-s` and `P=1`. In Pairing B,
