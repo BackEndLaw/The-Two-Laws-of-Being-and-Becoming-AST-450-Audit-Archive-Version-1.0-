@@ -3,9 +3,7 @@ import Mathlib
 /-!
 # Budget Law — Stage 1
 
-Elementary Lean scaffold for the contradiction/succession proof spine.
-The definitions below express the budget and threshold grammar; they do not
-assert that RH follows from it.
+Elementary Lean definitions for the budget and threshold structure.
 -/
 
 namespace BudgetLawStage1
@@ -23,7 +21,7 @@ def Stable (χ C : ℝ) : Prop := C ≥ χ
 /-- Collapse is triggered when tension passes the threshold. -/
 def CollapseTriggered (χ C θ : ℝ) : Prop := θ < Tension χ C
 
-/-- No contradiction/collapse transition is inferred solely from this budget fact. -/
+/-- The carried share is the total minus the refused share. -/
 theorem budget_carried_residual {P Δ A : ℝ}
     (h : BudgetLaw P Δ A) :
     8 * A = P ^ 2 - Δ ^ 2 := by
