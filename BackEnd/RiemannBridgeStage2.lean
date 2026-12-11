@@ -444,3 +444,134 @@ theorem zeta_zero_on_line_from_gate
 end BudgetLawZeta
 
 end
+
+noncomputable section
+
+namespace EightStageZetaChain
+
+abbrev NonrealStripZero := BudgetLawZeta.IsNonrealZetaZero
+
+theorem reflected_zero_of_strip_zero {ρ : ℂ} (hz : riemannZeta ρ = 0)
+    (hpos : 0 < ρ.re) (hlt : ρ.re < 1) :
+    riemannZeta (1 - ρ) = 0 := by
+  have hnotneg : ∀ n : ℕ, ρ ≠ -(n : ℂ) := by
+    intro n h
+    have hre := congrArg Complex.re h
+    simp only [Complex.neg_re, Complex.natCast_re] at hre
+    have hn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
+    linarith
+  have hnotone : ρ ≠ 1 := by
+    intro h
+    have hre := congrArg Complex.re h
+    simp only [Complex.one_re] at hre
+    linarith
+  rw [riemannZeta_one_sub hnotneg hnotone, hz, mul_zero]
+
+theorem strip_zeros_on_line_of_right_zero_free
+    (rightZeroFree : ∀ s : ℂ, 1 / 2 < s.re → s ≠ 1 → riemannZeta s ≠ 0)
+    {ρ : ℂ} (hz : riemannZeta ρ = 0) (hpos : 0 < ρ.re) (hlt : ρ.re < 1) :
+    ρ.re = 1 / 2 := by
+  rcases lt_trichotomy ρ.re (1 / 2 : ℝ) with hleft | heq | hright
+  · have hreflectedRight : 1 / 2 < (1 - ρ).re := by
+      simp only [Complex.sub_re, Complex.one_re]
+      linarith
+    have hreflectedNotOne : 1 - ρ ≠ 1 := by
+      intro h
+      have hre := congrArg Complex.re h
+      simp only [Complex.sub_re, Complex.one_re] at hre
+      linarith
+    exact (rightZeroFree (1 - ρ) hreflectedRight hreflectedNotOne
+      (reflected_zero_of_strip_zero hz hpos hlt)).elim
+  · exact heq
+  · have hnotone : ρ ≠ 1 := by
+      intro h
+      have hre := congrArg Complex.re h
+      simp only [Complex.one_re] at hre
+      linarith
+    exact (rightZeroFree ρ hright hnotone hz).elim
+
+structure Process where
+  P : ℂ → ℝ
+  Δ : ℂ → ℝ
+  A : ℂ → ℝ
+  contradiction : ℂ → Prop
+  collapse : ℂ → Prop
+  minimalGenerative : ℂ → ℝ → Prop
+  survivesCollapse : ℂ → ℝ → Prop
+  admissibility : ℂ → ℝ → ℕ
+  firstGate : ℂ → ℝ → Prop
+  instantiationBridge : ℂ → ℝ → Prop
+  secondBoundary : ℂ → ℝ → Prop
+  continuityEngine : ℂ → ℝ → Prop
+  exit : ℂ → ℝ → Prop
+  budget : ∀ ρ, P ρ ^ 2 = Δ ρ ^ 2 + 8 * A ρ
+  zeroCausesDominance : ∀ ρ, NonrealStripZero ρ → Δ ρ ^ 2 > 8 * A ρ
+  dominanceSignalsContradiction : ∀ ρ, Δ ρ ^ 2 > 8 * A ρ → contradiction ρ
+  contradictionToCollapse : ∀ ρ, contradiction ρ → collapse ρ
+  collapseToSeed : ∀ ρ, collapse ρ →
+    minimalGenerative ρ (P ρ) ∧ survivesCollapse ρ (P ρ)
+  seedToAdmissibility : ∀ ρ p, minimalGenerative ρ p →
+    survivesCollapse ρ p → admissibility ρ p = 1
+  admissibleToFirstGate : ∀ ρ p, admissibility ρ p = 1 → firstGate ρ p
+  firstGateToBridge : ∀ ρ p, firstGate ρ p → instantiationBridge ρ p
+  bridgeToSecondBoundary : ∀ ρ p, instantiationBridge ρ p → secondBoundary ρ p
+  secondBoundaryToEngine : ∀ ρ p, secondBoundary ρ p → continuityEngine ρ p
+  engineToExit : ∀ ρ p, continuityEngine ρ p → exit ρ p
+  exitRealizesInvariant : ∀ ρ p, exit ρ p → ∃ r : ℝ, (r : ℂ) = ρ * (1 - ρ)
+
+theorem dominance_crosses_half (process : Process) {ρ : ℂ}
+    (hzero : NonrealStripZero ρ) :
+    2 * process.Δ ρ ^ 2 > process.P ρ ^ 2 := by
+  have hbudget := process.budget ρ
+  have hdominance := process.zeroCausesDominance ρ hzero
+  linarith
+
+theorem stages_at_zero (process : Process) {ρ : ℂ} (hzero : NonrealStripZero ρ) :
+    process.P ρ ^ 2 = process.Δ ρ ^ 2 + 8 * process.A ρ ∧
+      process.Δ ρ ^ 2 > 8 * process.A ρ ∧
+      process.contradiction ρ ∧ process.collapse ρ ∧
+      ∃ p, p = process.P ρ ∧ process.minimalGenerative ρ p ∧
+        process.survivesCollapse ρ p ∧ process.admissibility ρ p = 1 ∧
+        process.firstGate ρ p ∧ process.instantiationBridge ρ p ∧
+        process.secondBoundary ρ p ∧ process.continuityEngine ρ p ∧
+        process.exit ρ p := by
+  have hdominance := process.zeroCausesDominance ρ hzero
+  have hcontradiction := process.dominanceSignalsContradiction ρ hdominance
+  have hcollapse := process.contradictionToCollapse ρ hcontradiction
+  obtain ⟨hminimal, hsurvives⟩ := process.collapseToSeed ρ hcollapse
+  let p := process.P ρ
+  have hadmissible := process.seedToAdmissibility ρ p hminimal hsurvives
+  have hgate := process.admissibleToFirstGate ρ p hadmissible
+  have hbridge := process.firstGateToBridge ρ p hgate
+  have hboundary := process.bridgeToSecondBoundary ρ p hbridge
+  have hengine := process.secondBoundaryToEngine ρ p hboundary
+  have hexit := process.engineToExit ρ p hengine
+  exact ⟨process.budget ρ, hdominance, hcontradiction, hcollapse, p, rfl,
+    hminimal, hsurvives, hadmissible, hgate, hbridge, hboundary, hengine, hexit⟩
+
+theorem zero_seed_admissible (process : Process) {ρ : ℂ}
+    (hzero : NonrealStripZero ρ) :
+    process.admissibility ρ (process.P ρ) = 1 := by
+  obtain ⟨_, _, _, _, p, hp, _, _, hadmissible, _, _, _, _, _⟩ :=
+    stages_at_zero process hzero
+  simpa only [hp] using hadmissible
+
+theorem zero_on_critical_line (process : Process) {ρ : ℂ}
+    (hzero : NonrealStripZero ρ) : ρ.re = 1 / 2 := by
+  obtain ⟨_, _, _, _, p, _, _, _, _, _, _, _, _, hexit⟩ := stages_at_zero process hzero
+  obtain ⟨r, hr⟩ := process.exitRealizesInvariant ρ p hexit
+  have him : (ρ * (1 - ρ)).im = 0 := by
+    rw [← hr]
+    simp
+  have hcalc : (ρ * (1 - ρ)).im = ρ.im * (1 - 2 * ρ.re) := by
+    simp only [Complex.mul_im, Complex.one_re, Complex.one_im,
+      Complex.sub_re, Complex.sub_im]
+    ring
+  rw [hcalc] at him
+  rcases mul_eq_zero.mp him with h | h
+  · exact (hzero.2.2.2 h).elim
+  · linarith
+
+end EightStageZetaChain
+
+end
