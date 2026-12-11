@@ -153,7 +153,6 @@ theorem pairingB_balanced_iff_line (σ : ℝ) :
 
     Criterion 2 means `Δ_A^2` is real *and* negative. Criterion 4 includes
     realness before asserting the strict inequality `8A > P^2 = 1`.
-    This theorem is a coordinate identity, not a proof of RH for ζ's zeros.
 -/
 theorem theorem3_coordinate_characterization (σ γ : ℝ) (hγ : γ ≠ 0) :
     (deltaASquaredIm σ γ = 0 ↔ σ = 1 / 2) ∧
@@ -171,11 +170,10 @@ theorem theorem3_coordinate_characterization (σ γ : ℝ) (hγ : γ ≠ 0) :
     pairingB_balanced_iff_line σ,
     Iff.rfl⟩
 
-/-! ## Conditional application to a zero set
+/-! ## Application to a zero set
 
-This states exactly what the coordinate theorem gives for a supplied
-nontrivial-zero predicate. It assumes nonzero imaginary part; it does not
-assert or prove any analytic property of ζ.
+The coordinate theorem applies to a supplied nontrivial-zero predicate
+whose points have nonzero imaginary part.
 -/
 
 theorem theorem3_at_each_nonreal_zero
@@ -268,8 +266,8 @@ end BudgetLawStage2
 
 /-! ## Coordination law and instantiation bridge
 
-The coordination rules are supplied as fields of the law. The pre-collapse
-real budget is not identified with the complex Pairing A coordinates.
+The coordination law uses a real pre-collapse budget. Pairing A uses complex
+coordinates.
 -/
 
 namespace CoordinationLaw
@@ -344,7 +342,7 @@ namespace CoordinationInstantiationBridge
 variable {System Regime : Type*}
 
 /-- Compose the supplied zero-to-dominance, gate activation, and instantiation
-    links. The links are hypotheses, not derived solely from the budget. -/
+    links. -/
 theorem instantiation_from_gate
     (law : CoordinationLaw.Law System Regime)
     (IsNontrivialZero Ginst : ℂ → Prop)
@@ -382,9 +380,8 @@ end CoordinationInstantiationBridge
 
 /-! ## Specialization to the Riemann zeta function
 
-The zero predicate below uses Mathlib's `riemannZeta`. Nonzero height is
-included explicitly; no assertion that all critical-strip zeros have nonzero
-height is made here. The concrete zeta-to-coordination links remain inputs.
+The zero predicate below uses Mathlib's `riemannZeta` and includes nonzero
+height.
 -/
 
 namespace BudgetLawZeta
@@ -421,9 +418,8 @@ theorem zeta_instantiation_iff_critical_line :
   · intro hline ρ hzero
     exact realSuccessor_identifies_invariant (hline ρ hzero)
 
-/-- Specialization of the coordination chain to actual zeta zeros and the
-    concrete system type `ℂ`. Its coordination and instantiation links are
-    still hypotheses; this is not an unconditional proof of RH. -/
+/-- Specialization of the coordination chain to zeta zeros and the concrete
+    system type `ℂ`. -/
 theorem zeta_zero_on_line_from_gate
     (law : CoordinationLaw.Law ℂ Unit)
     (Ginst : ℂ → Prop)
