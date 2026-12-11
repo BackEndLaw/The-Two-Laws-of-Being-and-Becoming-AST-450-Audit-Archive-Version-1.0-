@@ -383,4 +383,64 @@ theorem zero_on_line_from_gate
 
 end CoordinationInstantiationBridge
 
+/-! ## Specialization to the Riemann zeta function
+
+The zero predicate below uses Mathlib's `riemannZeta`. Nonzero height is
+included explicitly; no assertion that all critical-strip zeros have nonzero
+height is made here. The concrete zeta-to-coordination links remain inputs.
+-/
+
+namespace BudgetLawZeta
+
+def IsNonrealZetaZero (ρ : ℂ) : Prop :=
+  riemannZeta ρ = 0 ∧ 0 < ρ.re ∧ ρ.re < 1 ∧ ρ.im ≠ 0
+
+def realSuccessor (ρ : ℂ) : ℝ := (ρ * (1 - ρ)).re
+
+/-- The Pairing A budget holds at every zeta zero, as it does at every point. -/
+theorem zeta_pairingA_budget {ρ : ℂ} (_hzero : IsNonrealZetaZero ρ) :
+    (1 : ℂ) ^ 2 = (2 * ρ - 1) ^ 2 + 8 * BudgetLawStage2.area ρ (1 - ρ) :=
+  BudgetLawStage2.pairingA_budget ρ
+
+/-- On the critical line the canonical real successor has the required value. -/
+theorem realSuccessor_identifies_invariant {ρ : ℂ} (hline : ρ.re = 1 / 2) :
+    (realSuccessor ρ : ℂ) = ρ * (1 - ρ) := by
+  apply Complex.ext
+  · simp [realSuccessor]
+  · simp only [Complex.ofReal_im, Complex.mul_im, Complex.sub_re, Complex.sub_im,
+      Complex.one_re, Complex.one_im]
+    rw [hline]
+    ring
+
+/-- The proposed real instantiation at the actual nonreal zeta zeros is
+    equivalent to their critical-line statement. -/
+theorem zeta_instantiation_iff_critical_line :
+    BudgetLawStage2.InstantiationLaw IsNonrealZetaZero realSuccessor ↔
+      ∀ ρ, IsNonrealZetaZero ρ → ρ.re = 1 / 2 := by
+  constructor
+  · intro hlaw ρ hzero
+    exact BudgetLawStage2.critical_line_of_real_instantiation hzero.2.2.2
+      ⟨realSuccessor ρ, (hlaw ρ hzero).symm⟩
+  · intro hline ρ hzero
+    exact realSuccessor_identifies_invariant (hline ρ hzero)
+
+/-- Specialization of the coordination chain to actual zeta zeros and the
+    concrete system type `ℂ`. Its coordination and instantiation links are
+    still hypotheses; this is not an unconditional proof of RH. -/
+theorem zeta_zero_on_line_from_gate
+    (law : CoordinationLaw.Law ℂ Unit)
+    (Ginst : ℂ → Prop)
+    (Rα : ℂ → ℝ)
+    (zeroCausesDominance : ∀ ρ, IsNonrealZetaZero ρ →
+      law.Δ ρ ^ 2 > 8 * law.A ρ)
+    (gateActivatesInstantiation : ∀ ρ, law.crossesGate ρ → Ginst ρ)
+    (hlaw : BudgetLawStage2.InstantiationLaw Ginst Rα)
+    {ρ : ℂ} (hzero : IsNonrealZetaZero ρ) :
+    ρ.re = 1 / 2 :=
+  CoordinationInstantiationBridge.zero_on_line_from_gate law
+    IsNonrealZetaZero Ginst id (fun _ h => h.2.2.2) Rα
+    zeroCausesDominance gateActivatesInstantiation hlaw hzero
+
+end BudgetLawZeta
+
 end
