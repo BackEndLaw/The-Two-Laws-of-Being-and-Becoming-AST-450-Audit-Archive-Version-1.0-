@@ -7,9 +7,9 @@ This file formalizes the supplied coordinate characterization. It proves
 that, for a nonreal point, each listed *coordinate condition* is equivalent
 to lying on `Re(s) = 1/2`.
 
-It does not prove that every nontrivial zero of ζ lies on that line. The final
-zero-set theorem is explicitly conditional on a predicate for nontrivial
-zeros and the fact that such zeros are nonreal.
+It does not prove that every nontrivial zero of ζ lies on that line. The
+zero-set results are conditional on supplied predicates and hypotheses,
+including the instantiation and coordination-to-zero links where used.
 
 Convention: `P = a + b`, `Δ = a - b`, `λ = ab`, `A = ab/2`; hence
 `P^2 = Δ^2 + 8*A`. In Pairing A, `b = 1-s` and `P=1`. In Pairing B,
@@ -197,6 +197,190 @@ theorem theorem3_at_each_nonreal_zero
   intro s hs
   exact theorem3_coordinate_characterization s.re s.im (hNonreal s hs)
 
+/-! ## Level 3: Instantiation Law (`G_inst`) and Critical-Line Deduction -/
+
+/-- The instantiation law identifies the real successor with `ρ * (1 - ρ)`
+    whenever the zero activates `Ginst`. -/
+def InstantiationLaw (Ginst : ℂ → Prop) (Rα : ℂ → ℝ) : Prop :=
+  ∀ ρ, Ginst ρ → (Rα ρ : ℂ) = ρ * (1 - ρ)
+
+/-- If a nontrivial zero activates `Ginst`, the law supplies its real
+    successor. -/
+theorem instantiation_law
+    (IsNontrivialZero Ginst : ℂ → Prop)
+    (Rα : ℂ → ℝ)
+    (hzero_to_inst : ∀ ρ, IsNontrivialZero ρ → Ginst ρ)
+    (hlaw : InstantiationLaw Ginst Rα)
+    {ρ : ℂ} (hzero : IsNontrivialZero ρ) :
+    ∃ r : ℝ, ρ * (1 - ρ) = (r : ℂ) := by
+  refine ⟨Rα ρ, ?_⟩
+  exact (hlaw ρ (hzero_to_inst ρ hzero)).symm
+
+/-- A real instantiation forces a nonreal point onto the critical line. -/
+theorem critical_line_of_real_instantiation
+    {ρ : ℂ} (hγ : ρ.im ≠ 0)
+    (hreal : ∃ r : ℝ, ρ * (1 - ρ) = (r : ℂ)) :
+    ρ.re = 1 / 2 := by
+  obtain ⟨r, hr⟩ := hreal
+  have him : (ρ * (1 - ρ)).im = 0 := by
+    rw [hr]
+    simp
+  have hcalc : (ρ * (1 - ρ)).im = ρ.im * (1 - 2 * ρ.re) := by
+    simp only [Complex.mul_im, Complex.one_re, Complex.one_im,
+      Complex.sub_re, Complex.sub_im]
+    ring
+  have hprod : ρ.im * (1 - 2 * ρ.re) = 0 := by
+    rw [hcalc] at him
+    exact him
+  rcases mul_eq_zero.mp hprod with hzero | hline
+  · exact (hγ hzero).elim
+  · linarith
+
+/-- Combining activation, the instantiation law, and nonzero height gives
+    the critical-line conclusion for each nontrivial zero. -/
+theorem nontrivial_zero_on_critical_line
+    (IsNontrivialZero Ginst : ℂ → Prop)
+    (hNonreal : ∀ ρ, IsNontrivialZero ρ → ρ.im ≠ 0)
+    (Rα : ℂ → ℝ)
+    (hzero_to_inst : ∀ ρ, IsNontrivialZero ρ → Ginst ρ)
+    (hlaw : InstantiationLaw Ginst Rα)
+    {ρ : ℂ} (hzero : IsNontrivialZero ρ) :
+    ρ.re = 1 / 2 :=
+  critical_line_of_real_instantiation (hNonreal ρ hzero)
+    (instantiation_law IsNontrivialZero Ginst Rα hzero_to_inst hlaw hzero)
+
+/-- The displacement square follows from the real successor supplied by
+    the instantiation law. -/
+theorem delta_squared_from_instantiation
+    (IsNontrivialZero Ginst : ℂ → Prop)
+    (Rα : ℂ → ℝ)
+    (hzero_to_inst : ∀ ρ, IsNontrivialZero ρ → Ginst ρ)
+    (hlaw : InstantiationLaw Ginst Rα)
+    (ρ : ℂ)
+    (hzero : IsNontrivialZero ρ) :
+    ∃ R_alpha : ℝ,
+      (2 * ρ - 1) ^ 2 = 1 - 4 * (R_alpha : ℂ) := by
+  obtain ⟨R_alpha, hR⟩ :=
+    instantiation_law IsNontrivialZero Ginst Rα hzero_to_inst hlaw hzero
+  refine ⟨R_alpha, ?_⟩
+  calc
+    (2 * ρ - 1) ^ 2 = 1 - 4 * (ρ * (1 - ρ)) := by ring
+    _ = 1 - 4 * (R_alpha : ℂ) := by rw [hR]
+
 end BudgetLawStage2
+
+/-! ## Coordination law and instantiation bridge
+
+The coordination rules are supplied as fields of the law. The pre-collapse
+real budget is not identified with the complex Pairing A coordinates.
+-/
+
+namespace CoordinationLaw
+
+structure Law (System Regime : Type*) where
+  P : System → ℝ
+  Δ : System → ℝ
+  A : System → ℝ
+  belongs : System → Regime → Prop
+  persists : System → Prop
+  jointlyCoordinated : System → Prop
+  contradiction : System → Prop
+  coordinationFailing : System → Prop
+  cannotCoordinate : System → Prop
+  collapse : System → Prop
+  crossesGate : System → Prop
+  succession : System → Prop
+  minimalGenerative : System → ℝ → Prop
+  survives : System → ℝ → Prop
+  coordinatesSuccessor : System → ℝ → Prop
+  carried : System → ℝ → Prop
+  coherent : System → ℝ → Prop
+  hasRegime : ∀ s, ∃ j, belongs s j
+  budget : ∀ s, P s ^ 2 = Δ s ^ 2 + 8 * A s
+  persistenceRequiresCoordination : ∀ s, persists s → jointlyCoordinated s
+  contradictionSignalsFailure : ∀ s, contradiction s → coordinationFailing s
+  dominancePreventsCoordination : ∀ s, Δ s ^ 2 > 8 * A s → cannotCoordinate s
+  failureOfCoordinationCausesCollapse : ∀ s, cannotCoordinate s → collapse s
+  collapseForcesGateCrossing : ∀ s, collapse s → crossesGate s
+  onlyCoherentCarried : ∀ s r, collapse s → carried s r → coherent s r
+  successionRequiresRemainder : ∀ s, succession s →
+    collapse s ∧ minimalGenerative s (P s) ∧ survives s (P s) ∧
+      coordinatesSuccessor s (P s)
+
+variable {System Regime : Type*}
+
+theorem collapse_of_contradiction_dominance (law : Law System Regime)
+    (s : System) (h : law.Δ s ^ 2 > 8 * law.A s) :
+    law.collapse s :=
+  law.failureOfCoordinationCausesCollapse s
+    (law.dominancePreventsCoordination s h)
+
+theorem gate_crossing_of_contradiction_dominance (law : Law System Regime)
+    (s : System) (h : law.Δ s ^ 2 > 8 * law.A s) :
+    law.crossesGate s :=
+  law.collapseForcesGateCrossing s
+    (collapse_of_contradiction_dominance law s h)
+
+theorem dominance_iff_double_refused_exceeds_total (law : Law System Regime)
+    (s : System) :
+    law.Δ s ^ 2 > 8 * law.A s ↔ 2 * law.Δ s ^ 2 > law.P s ^ 2 := by
+  have h := law.budget s
+  constructor <;> intro hd <;> nlinarith
+
+theorem equal_shares_are_half_the_total (law : Law System Regime)
+    (s : System) (h : law.Δ s ^ 2 = 8 * law.A s) :
+    law.Δ s ^ 2 = law.P s ^ 2 / 2 ∧
+      8 * law.A s = law.P s ^ 2 / 2 := by
+  have hb := law.budget s
+  constructor <;> linarith
+
+theorem successor_preserves_generating_P (law : Law System Regime)
+    (s : System) (h : law.succession s) :
+    law.collapse s ∧ law.minimalGenerative s (law.P s) ∧
+      law.survives s (law.P s) ∧ law.coordinatesSuccessor s (law.P s) :=
+  law.successionRequiresRemainder s h
+
+end CoordinationLaw
+
+namespace CoordinationInstantiationBridge
+
+variable {System Regime : Type*}
+
+/-- Compose the supplied zero-to-dominance, gate activation, and instantiation
+    links. The links are hypotheses, not derived solely from the budget. -/
+theorem instantiation_from_gate
+    (law : CoordinationLaw.Law System Regime)
+    (IsNontrivialZero Ginst : ℂ → Prop)
+    (zeroSystem : ℂ → System)
+    (Rα : ℂ → ℝ)
+    (zeroCausesDominance : ∀ ρ, IsNontrivialZero ρ →
+      law.Δ (zeroSystem ρ) ^ 2 > 8 * law.A (zeroSystem ρ))
+    (gateActivatesInstantiation : ∀ ρ, law.crossesGate (zeroSystem ρ) → Ginst ρ)
+    (hlaw : BudgetLawStage2.InstantiationLaw Ginst Rα)
+    {ρ : ℂ} (hzero : IsNontrivialZero ρ) :
+    ∃ r : ℝ, ρ * (1 - ρ) = (r : ℂ) := by
+  have hgate := CoordinationLaw.gate_crossing_of_contradiction_dominance law
+    (zeroSystem ρ) (zeroCausesDominance ρ hzero)
+  exact ⟨Rα ρ, (hlaw ρ (gateActivatesInstantiation ρ hgate)).symm⟩
+
+/-- The critical-line deduction from the supplied coordination and
+    instantiation links, for the supplied nonreal-zero predicate. -/
+theorem zero_on_line_from_gate
+    (law : CoordinationLaw.Law System Regime)
+    (IsNontrivialZero Ginst : ℂ → Prop)
+    (zeroSystem : ℂ → System)
+    (zeroNonreal : ∀ ρ, IsNontrivialZero ρ → ρ.im ≠ 0)
+    (Rα : ℂ → ℝ)
+    (zeroCausesDominance : ∀ ρ, IsNontrivialZero ρ →
+      law.Δ (zeroSystem ρ) ^ 2 > 8 * law.A (zeroSystem ρ))
+    (gateActivatesInstantiation : ∀ ρ, law.crossesGate (zeroSystem ρ) → Ginst ρ)
+    (hlaw : BudgetLawStage2.InstantiationLaw Ginst Rα)
+    {ρ : ℂ} (hzero : IsNontrivialZero ρ) :
+    ρ.re = 1 / 2 :=
+  BudgetLawStage2.critical_line_of_real_instantiation (zeroNonreal ρ hzero)
+    (instantiation_from_gate law IsNontrivialZero Ginst zeroSystem Rα
+      zeroCausesDominance gateActivatesInstantiation hlaw hzero)
+
+end CoordinationInstantiationBridge
 
 end
