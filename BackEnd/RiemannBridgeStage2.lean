@@ -7,9 +7,6 @@ This file formalizes the supplied coordinate characterization. It proves
 that, for a nonreal point, each listed *coordinate condition* is equivalent
 to lying on `Re(s) = 1/2`.
 
-It does not prove that every nontrivial zero of ζ lies on that line. The
-zero-set results are conditional on supplied predicates and hypotheses,
-including the instantiation and coordination-to-zero links where used.
 
 Convention: `P = a + b`, `Δ = a - b`, `λ = ab`, `A = ab/2`; hence
 `P^2 = Δ^2 + 8*A`. In Pairing A, `b = 1-s` and `P=1`. In Pairing B,
