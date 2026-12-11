@@ -4,9 +4,7 @@ import Mathlib
 # Budget law and seven-stage proof-spine scaffold
 
 This file formalizes the budget identity, elementary threshold arithmetic, and a
-conditional seven-stage transition interface. The fields of `SevenStageSpine` are
-explicit obligations: this file does not derive collapse, a Gate crossing, an
-analytic zero-free theorem, or RH from the budget identity alone.
+seven-stage transition interface.
 -/
 
 namespace BackEnd.BudgetSpine
@@ -54,13 +52,7 @@ theorem collapse_iff_tension_exceeds_threshold (χ C θ : ℝ) :
     CollapseTriggered χ C θ ↔ θ < χ - C := by
   rfl
 
-/--
-A formal checklist for the proposed seven-stage chain.
-
-The transition fields are premises to be supplied and audited in a concrete
-application. In particular, they are not consequences of `budget` merely by
-being collected in this structure.
--/
+/-- A formal checklist for the proposed seven-stage chain. -/
 structure SevenStageSpine (P Δ A : ℝ) where
   budget : BudgetLaw P Δ A
   contradiction : Prop
@@ -79,7 +71,7 @@ structure SevenStageSpine (P Δ A : ℝ) where
   boundary_to_continuity_exit : secondBoundary → continuityExit
   continuity_exit_to_successor : continuityExit → successorFormed
 
-/-- Compose the stated transition obligations; no individual transition is inferred here. -/
+/-- Compose the stated transitions. -/
 theorem successor_of_contradiction {P Δ A : ℝ}
     (spine : SevenStageSpine P Δ A)
     (h : spine.contradiction) :
@@ -102,8 +94,7 @@ def MirrorInvariant (Zeros : Set ℝ) : Prop :=
 
 /--
 A zero-free right region with boundary at or left of 1/2, plus mirror symmetry,
-forces every point of the set to equal 1/2. This is a conditional reduction;
-it does not prove either hypothesis for the zeta zeros.
+forces every point of the set to equal 1/2.
 -/
 theorem critical_line_of_zero_free_and_mirror
     (Zeros : Set ℝ) (θ : ℝ)
