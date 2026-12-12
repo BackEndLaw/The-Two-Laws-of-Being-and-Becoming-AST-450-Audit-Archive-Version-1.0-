@@ -469,6 +469,7 @@ structure StabilizedState where
 
 structure LatticeState where
   stabilized : StabilizedState
+  nextProcess : CarriedState
   generation : Nat
 
 structure HolographicTriad where
@@ -477,6 +478,11 @@ structure HolographicTriad where
   B : MediatedState → SuccessorState
   Stabilize : SuccessorState → StabilizedState
   latticeFeedback : StabilizedState → LatticeState
+  latticeFeedback_preserves_invariant :
+    ∀ state,
+      (latticeFeedback state).nextProcess.ρ *
+          (1 - (latticeFeedback state).nextProcess.ρ) =
+        state.successor.invariant
 
   CR_involutive :
     ∀ x, CR (CR x) = x
@@ -507,6 +513,11 @@ def nextLattice
     (H : HolographicTriad)
     (x : CarriedState) : LatticeState :=
   H.latticeFeedback (H.stabilized x)
+
+def nextProcessState
+    (H : HolographicTriad)
+    (x : CarriedState) : CarriedState :=
+  (H.nextLattice x).nextProcess
 
 theorem T_invariant
     (H : HolographicTriad)
@@ -620,6 +631,10 @@ structure Process where
   secondBoundaryToEngine : ∀ ρ p, secondBoundary ρ p → continuityEngine ρ p
   engineToExit : ∀ ρ p, continuityEngine ρ p → exit ρ p
   exitRealizesInvariant : ∀ ρ p, exit ρ p → ∃ r : ℝ, (r : ℂ) = ρ * (1 - ρ)
+  triad : HolographicTriad
+  feedbackEntersFirstGate :
+    ∀ x : HolographicTriad.CarriedState,
+      firstGate (triad.nextProcessState x).ρ (triad.nextProcessState x).p
 
 theorem dominance_crosses_half (process : Process) {ρ : ℂ}
     (hzero : NonrealStripZero ρ) :
@@ -673,6 +688,61 @@ theorem zero_on_critical_line (process : Process) {ρ : ℂ}
   rcases mul_eq_zero.mp him with h | h
   · exact (hzero.2.2.2 h).elim
   · linarith
+
+theorem triad_feedback_reaches_exit
+    (process : Process)
+    (x : HolographicTriad.CarriedState) :
+    process.exit
+      (process.triad.nextProcessState x).ρ
+      (process.triad.nextProcessState x).p := by
+  exact process.engineToExit
+    (process.triad.nextProcessState x).ρ
+    (process.triad.nextProcessState x).p
+    (process.secondBoundaryToEngine
+      (process.triad.nextProcessState x).ρ
+      (process.triad.nextProcessState x).p
+      (process.bridgeToSecondBoundary
+        (process.triad.nextProcessState x).ρ
+        (process.triad.nextProcessState x).p
+        (process.firstGateToBridge
+          (process.triad.nextProcessState x).ρ
+          (process.triad.nextProcessState x).p
+          (process.feedbackEntersFirstGate x))))
+
+theorem triad_feedback_matches_exit_invariant
+    (process : Process)
+    (x : HolographicTriad.CarriedState) :
+    ∃ r : ℝ,
+      (r : ℂ) =
+        (process.triad.stabilized x).successor.invariant := by
+  let next := process.triad.nextProcessState x
+  obtain ⟨r, hr⟩ :=
+    process.exitRealizesInvariant next.ρ next.p
+      (triad_feedback_reaches_exit process x)
+  refine ⟨r, ?_⟩
+  calc
+    (r : ℂ) = next.ρ * (1 - next.ρ) := hr
+    _ = (process.triad.stabilized x).successor.invariant := by
+      dsimp [next, HolographicTriad.nextProcessState,
+        HolographicTriad.nextLattice]
+      exact process.triad.latticeFeedback_preserves_invariant
+        (process.triad.stabilized x)
+
+theorem process_forces_critical_line
+    (process : Process) :
+    ∀ {ρ : ℂ}, NonrealStripZero ρ → ρ.re = 1 / 2 :=
+by
+  intro ρ hzero
+  exact zero_on_critical_line process hzero
+
+/-!
+Remaining construction obligation: construct a concrete `zetaProcess : Process`
+and independently establish its assumptions, including the Triad feedback
+connection to `firstGate` and the exit realization bridge.
+
+Conclusion: The framework proves RH once its concrete Process and exit bridge
+are independently established.
+-/
 
 end EightStageZetaChain
 
