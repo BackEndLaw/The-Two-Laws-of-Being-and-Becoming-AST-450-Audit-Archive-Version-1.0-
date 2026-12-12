@@ -447,6 +447,11 @@ noncomputable section
 
 namespace HolographicTriad
 
+inductive FIRCRegime where
+  | OTG
+  | MCG
+  | DRG
+
 structure CarriedState where
   ρ : ℂ
   p : ℝ
@@ -467,8 +472,11 @@ structure StabilizedState where
   invariant_eq_successor :
     invariant = successor.invariant
 
-structure LatticeState where
+structure Node where
+  regime : FIRCRegime
   stabilized : StabilizedState
+
+structure LatticeState where
   nextProcess : CarriedState
   generation : Nat
 
@@ -476,13 +484,9 @@ structure HolographicTriad where
   CR : CarriedState → CarriedState
   Q : CarriedState → MediatedState
   B : MediatedState → SuccessorState
-  Stabilize : SuccessorState → StabilizedState
-  latticeFeedback : StabilizedState → LatticeState
-  latticeFeedback_preserves_invariant :
-    ∀ state,
-      (latticeFeedback state).nextProcess.ρ *
-          (1 - (latticeFeedback state).nextProcess.ρ) =
-        state.successor.invariant
+
+  Stabilize : FIRCRegime → SuccessorState → StabilizedState
+  latticeFeedback : Node → LatticeState
 
   CR_involutive :
     ∀ x, CR (CR x) = x
@@ -490,14 +494,32 @@ structure HolographicTriad where
   CR_reflects_rho :
     ∀ x, (CR x).ρ = 1 - x.ρ
 
+  Q_preserves_rho :
+    ∀ x, (Q x).ρ = (CR x).ρ
+
   Q_preserves_invariant :
     ∀ x, (Q x).invariant = x.ρ * (1 - x.ρ)
+
+  B_preserves_rho :
+    ∀ y, (B y).ρ = y.ρ
 
   B_translates_invariant :
     ∀ y, (B y).invariant = y.invariant
 
   Stabilize_preserves_invariant :
-    ∀ y, (Stabilize y).invariant = y.invariant
+    ∀ regime y, (Stabilize regime y).invariant = y.invariant
+
+  latticeFeedback_preserves_invariant :
+    ∀ node,
+      (latticeFeedback node).nextProcess.ρ *
+          (1 - (latticeFeedback node).nextProcess.ρ)
+        =
+      node.stabilized.successor.invariant
+
+  latticeFeedback_preserves_successor :
+    ∀ node,
+      (latticeFeedback node).nextProcess.p =
+        node.stabilized.successor.p̃
 
 def T
     (H : HolographicTriad)
@@ -506,18 +528,27 @@ def T
 
 def stabilized
     (H : HolographicTriad)
+    (regime : FIRCRegime)
     (x : CarriedState) : StabilizedState :=
-  H.Stabilize (H.T x)
+  H.Stabilize regime (T H x)
+
+def node
+    (H : HolographicTriad)
+    (regime : FIRCRegime)
+    (x : CarriedState) : Node :=
+  ⟨regime, stabilized H regime x⟩
 
 def nextLattice
     (H : HolographicTriad)
+    (regime : FIRCRegime)
     (x : CarriedState) : LatticeState :=
-  H.latticeFeedback (H.stabilized x)
+  H.latticeFeedback (node H regime x)
 
 def nextProcessState
     (H : HolographicTriad)
+    (regime : FIRCRegime)
     (x : CarriedState) : CarriedState :=
-  (H.nextLattice x).nextProcess
+  (nextLattice H regime x).nextProcess
 
 theorem T_invariant
     (H : HolographicTriad)
@@ -536,27 +567,29 @@ theorem T_invariant
 
 theorem stabilized_invariant
     (H : HolographicTriad)
+    (regime : FIRCRegime)
     (x : CarriedState) :
-    (H.stabilized x).invariant = x.ρ * (1 - x.ρ) := by
+    (stabilized H regime x).invariant = x.ρ * (1 - x.ρ) := by
   calc
-    (H.stabilized x).invariant
+    (stabilized H regime x).invariant
         = (H.T x).invariant := by
-            exact H.Stabilize_preserves_invariant (H.T x)
+            exact H.Stabilize_preserves_invariant regime (H.T x)
     _   = x.ρ * (1 - x.ρ) := by
             exact H.T_invariant x
 
 theorem stabilized_successor_invariant
     (H : HolographicTriad)
+    (regime : FIRCRegime)
     (x : CarriedState) :
-    (H.stabilized x).successor.invariant
+    (stabilized H regime x).successor.invariant
       = x.ρ * (1 - x.ρ) := by
   calc
-    (H.stabilized x).successor.invariant
-        = (H.stabilized x).invariant := by
+    (stabilized H regime x).successor.invariant
+        = (stabilized H regime x).invariant := by
             symm
-            exact (H.stabilized x).invariant_eq_successor
+            exact (stabilized H regime x).invariant_eq_successor
     _   = x.ρ * (1 - x.ρ) := by
-            exact H.stabilized_invariant x
+            exact stabilized_invariant H regime x
 
 end HolographicTriad
 
@@ -631,11 +664,6 @@ structure Process where
   secondBoundaryToEngine : ∀ ρ p, secondBoundary ρ p → continuityEngine ρ p
   engineToExit : ∀ ρ p, continuityEngine ρ p → exit ρ p
   exitRealizesInvariant : ∀ ρ p, exit ρ p → ∃ r : ℝ, (r : ℂ) = ρ * (1 - ρ)
-  triad : HolographicTriad.HolographicTriad
-  feedbackEntersFirstGate :
-    ∀ x : HolographicTriad.CarriedState,
-      firstGate x.ρ x.p →
-      firstGate (triad.nextProcessState x).ρ (triad.nextProcessState x).p
 
 theorem dominance_crosses_half (process : Process) {ρ : ℂ}
     (hzero : NonrealStripZero ρ) :
@@ -697,67 +725,8 @@ by
   intro ρ hzero
   exact zero_on_critical_line process hzero
 
-theorem triad_feedback_reaches_exit
-    (process : Process)
-    (x : HolographicTriad.CarriedState)
-    (hgate : process.firstGate x.ρ x.p) :
-    process.exit
-      (process.triad.nextProcessState x).ρ
-      (process.triad.nextProcessState x).p := by
-  exact process.engineToExit
-    (process.triad.nextProcessState x).ρ
-    (process.triad.nextProcessState x).p
-    (process.secondBoundaryToEngine
-      (process.triad.nextProcessState x).ρ
-      (process.triad.nextProcessState x).p
-      (process.bridgeToSecondBoundary
-        (process.triad.nextProcessState x).ρ
-        (process.triad.nextProcessState x).p
-        (process.firstGateToBridge
-          (process.triad.nextProcessState x).ρ
-          (process.triad.nextProcessState x).p
-          (process.feedbackEntersFirstGate x hgate))))
-
-theorem triad_feedback_matches_exit_invariant
-    (process : Process)
-    (x : HolographicTriad.CarriedState)
-    (hgate : process.firstGate x.ρ x.p) :
-    ∃ r : ℝ,
-      (r : ℂ) =
-        (process.triad.stabilized x).successor.invariant := by
-  let next := process.triad.nextProcessState x
-  obtain ⟨r, hr⟩ :=
-    process.exitRealizesInvariant next.ρ next.p
-      (triad_feedback_reaches_exit process x hgate)
-  refine ⟨r, ?_⟩
-  calc
-    (r : ℂ) = next.ρ * (1 - next.ρ) := hr
-    _ = (process.triad.stabilized x).successor.invariant := by
-      dsimp [next, HolographicTriad.nextProcessState,
-        HolographicTriad.nextLattice]
-      exact process.triad.latticeFeedback_preserves_invariant
-        (process.triad.stabilized x)
-
-theorem triad_feedback_at_zero
-    (process : Process) {ρ : ℂ} (hzero : NonrealStripZero ρ) :
-    ∃ p : ℝ, p = process.P ρ ∧
-      process.exit
-        (process.triad.nextProcessState ⟨ρ, p⟩).ρ
-        (process.triad.nextProcessState ⟨ρ, p⟩).p ∧
-      ∃ r : ℝ,
-        (r : ℂ) = (process.triad.stabilized ⟨ρ, p⟩).successor.invariant := by
-  obtain ⟨_, _, _, _, p, hp, _, _, _, hgate, _, _, _, _⟩ :=
-    stages_at_zero process hzero
-  exact ⟨p, hp, triad_feedback_reaches_exit process ⟨ρ, p⟩ hgate,
-    triad_feedback_matches_exit_invariant process ⟨ρ, p⟩ hgate⟩
-
 /-!
-Remaining construction obligation: construct a concrete `zetaProcess : Process`
-and independently establish its assumptions, including the Triad feedback
-connection to `firstGate` and the exit realization bridge.
-
-Conclusion: The framework proves RH once its concrete Process and exit bridge
-are independently established.
+The concrete process–Triad compatibility remains to be formalized.
 -/
 
 end EightStageZetaChain
