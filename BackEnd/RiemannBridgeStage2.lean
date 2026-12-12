@@ -445,6 +445,110 @@ end
 
 noncomputable section
 
+namespace HolographicTriad
+
+structure CarriedState where
+  ρ : ℂ
+  p : ℝ
+
+structure MediatedState where
+  ρ : ℂ
+  p : ℝ
+  invariant : ℂ
+
+structure SuccessorState where
+  ρ : ℂ
+  p̃ : ℝ
+  invariant : ℂ
+
+structure StabilizedState where
+  successor : SuccessorState
+  invariant : ℂ
+  invariant_eq_successor :
+    invariant = successor.invariant
+
+structure LatticeState where
+  stabilized : StabilizedState
+  generation : Nat
+
+structure HolographicTriad where
+  CR : CarriedState → CarriedState
+  Q : CarriedState → MediatedState
+  B : MediatedState → SuccessorState
+  Stabilize : SuccessorState → StabilizedState
+  latticeFeedback : StabilizedState → LatticeState
+
+  CR_involutive :
+    ∀ x, CR (CR x) = x
+
+  CR_reflects_rho :
+    ∀ x, (CR x).ρ = 1 - x.ρ
+
+  Q_preserves_invariant :
+    ∀ x, (Q x).invariant = x.ρ * (1 - x.ρ)
+
+  B_translates_invariant :
+    ∀ y, (B y).invariant = y.invariant
+
+  Stabilize_preserves_invariant :
+    ∀ y, (Stabilize y).invariant = y.invariant
+
+def T
+    (H : HolographicTriad)
+    (x : CarriedState) : SuccessorState :=
+  H.B (H.Q (H.CR x))
+
+def stabilized
+    (H : HolographicTriad)
+    (x : CarriedState) : StabilizedState :=
+  H.Stabilize (H.T x)
+
+def nextLattice
+    (H : HolographicTriad)
+    (x : CarriedState) : LatticeState :=
+  H.latticeFeedback (H.stabilized x)
+
+theorem T_invariant
+    (H : HolographicTriad)
+    (x : CarriedState) :
+    (H.T x).invariant = x.ρ * (1 - x.ρ) := by
+  calc
+    (H.T x).invariant
+        = (H.Q (H.CR x)).invariant := by
+            exact H.B_translates_invariant (H.Q (H.CR x))
+    _   = (H.CR x).ρ * (1 - (H.CR x).ρ) := by
+            exact H.Q_preserves_invariant (H.CR x)
+    _   = (1 - x.ρ) * (1 - (1 - x.ρ)) := by
+            rw [H.CR_reflects_rho x]
+    _   = x.ρ * (1 - x.ρ) := by
+            ring
+
+theorem stabilized_invariant
+    (H : HolographicTriad)
+    (x : CarriedState) :
+    (H.stabilized x).invariant = x.ρ * (1 - x.ρ) := by
+  calc
+    (H.stabilized x).invariant
+        = (H.T x).invariant := by
+            exact H.Stabilize_preserves_invariant (H.T x)
+    _   = x.ρ * (1 - x.ρ) := by
+            exact H.T_invariant x
+
+theorem stabilized_successor_invariant
+    (H : HolographicTriad)
+    (x : CarriedState) :
+    (H.stabilized x).successor.invariant
+      = x.ρ * (1 - x.ρ) := by
+  calc
+    (H.stabilized x).successor.invariant
+        = (H.stabilized x).invariant := by
+            symm
+            exact (H.stabilized x).invariant_eq_successor
+    _   = x.ρ * (1 - x.ρ) := by
+            exact H.stabilized_invariant x
+
+end HolographicTriad
+
 namespace EightStageZetaChain
 
 abbrev NonrealStripZero := BudgetLawZeta.IsNonrealZetaZero
