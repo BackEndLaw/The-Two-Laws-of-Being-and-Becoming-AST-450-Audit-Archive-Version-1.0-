@@ -463,7 +463,7 @@ structure MediatedState where
 
 structure SuccessorState where
   ρ : ℂ
-  p̃ : ℝ
+  pTilde : ℝ
   invariant : ℂ
 
 structure StabilizedState where
@@ -480,7 +480,7 @@ structure LatticeState where
   nextProcess : CarriedState
   generation : Nat
 
-structure HolographicTriad where
+structure Triad where
   CR : CarriedState → CarriedState
   Q : CarriedState → MediatedState
   B : MediatedState → SuccessorState
@@ -519,43 +519,43 @@ structure HolographicTriad where
   latticeFeedback_preserves_successor :
     ∀ node,
       (latticeFeedback node).nextProcess.p =
-        node.stabilized.successor.p̃
+        node.stabilized.successor.pTilde
 
 def T
-    (H : HolographicTriad)
+    (H : Triad)
     (x : CarriedState) : SuccessorState :=
   H.B (H.Q (H.CR x))
 
 def stabilized
-    (H : HolographicTriad)
+    (H : Triad)
     (regime : FIRCRegime)
     (x : CarriedState) : StabilizedState :=
   H.Stabilize regime (T H x)
 
 def node
-    (H : HolographicTriad)
+    (H : Triad)
     (regime : FIRCRegime)
     (x : CarriedState) : Node :=
   ⟨regime, stabilized H regime x⟩
 
 def nextLattice
-    (H : HolographicTriad)
+    (H : Triad)
     (regime : FIRCRegime)
     (x : CarriedState) : LatticeState :=
   H.latticeFeedback (node H regime x)
 
 def nextProcessState
-    (H : HolographicTriad)
+    (H : Triad)
     (regime : FIRCRegime)
     (x : CarriedState) : CarriedState :=
   (nextLattice H regime x).nextProcess
 
 theorem T_invariant
-    (H : HolographicTriad)
+    (H : Triad)
     (x : CarriedState) :
-    (H.T x).invariant = x.ρ * (1 - x.ρ) := by
+    (T H x).invariant = x.ρ * (1 - x.ρ) := by
   calc
-    (H.T x).invariant
+    (T H x).invariant
         = (H.Q (H.CR x)).invariant := by
             exact H.B_translates_invariant (H.Q (H.CR x))
     _   = (H.CR x).ρ * (1 - (H.CR x).ρ) := by
@@ -566,19 +566,19 @@ theorem T_invariant
             ring
 
 theorem stabilized_invariant
-    (H : HolographicTriad)
+    (H : Triad)
     (regime : FIRCRegime)
     (x : CarriedState) :
     (stabilized H regime x).invariant = x.ρ * (1 - x.ρ) := by
   calc
     (stabilized H regime x).invariant
-        = (H.T x).invariant := by
-            exact H.Stabilize_preserves_invariant regime (H.T x)
+        = (T H x).invariant := by
+            exact H.Stabilize_preserves_invariant regime (T H x)
     _   = x.ρ * (1 - x.ρ) := by
-            exact H.T_invariant x
+            exact T_invariant H x
 
 theorem stabilized_successor_invariant
-    (H : HolographicTriad)
+    (H : Triad)
     (regime : FIRCRegime)
     (x : CarriedState) :
     (stabilized H regime x).successor.invariant
