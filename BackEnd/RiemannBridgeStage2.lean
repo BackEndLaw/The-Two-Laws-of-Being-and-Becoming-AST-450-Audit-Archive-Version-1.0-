@@ -631,9 +631,10 @@ structure Process where
   secondBoundaryToEngine : ∀ ρ p, secondBoundary ρ p → continuityEngine ρ p
   engineToExit : ∀ ρ p, continuityEngine ρ p → exit ρ p
   exitRealizesInvariant : ∀ ρ p, exit ρ p → ∃ r : ℝ, (r : ℂ) = ρ * (1 - ρ)
-  triad : HolographicTriad
+  triad : HolographicTriad.HolographicTriad
   feedbackEntersFirstGate :
     ∀ x : HolographicTriad.CarriedState,
+      firstGate x.ρ x.p →
       firstGate (triad.nextProcessState x).ρ (triad.nextProcessState x).p
 
 theorem dominance_crosses_half (process : Process) {ρ : ℂ}
@@ -689,9 +690,17 @@ theorem zero_on_critical_line (process : Process) {ρ : ℂ}
   · exact (hzero.2.2.2 h).elim
   · linarith
 
+theorem process_forces_critical_line
+    (process : Process) :
+    ∀ {ρ : ℂ}, NonrealStripZero ρ → ρ.re = 1 / 2 :=
+by
+  intro ρ hzero
+  exact zero_on_critical_line process hzero
+
 theorem triad_feedback_reaches_exit
     (process : Process)
-    (x : HolographicTriad.CarriedState) :
+    (x : HolographicTriad.CarriedState)
+    (hgate : process.firstGate x.ρ x.p) :
     process.exit
       (process.triad.nextProcessState x).ρ
       (process.triad.nextProcessState x).p := by
@@ -707,18 +716,19 @@ theorem triad_feedback_reaches_exit
         (process.firstGateToBridge
           (process.triad.nextProcessState x).ρ
           (process.triad.nextProcessState x).p
-          (process.feedbackEntersFirstGate x))))
+          (process.feedbackEntersFirstGate x hgate))))
 
 theorem triad_feedback_matches_exit_invariant
     (process : Process)
-    (x : HolographicTriad.CarriedState) :
+    (x : HolographicTriad.CarriedState)
+    (hgate : process.firstGate x.ρ x.p) :
     ∃ r : ℝ,
       (r : ℂ) =
         (process.triad.stabilized x).successor.invariant := by
   let next := process.triad.nextProcessState x
   obtain ⟨r, hr⟩ :=
     process.exitRealizesInvariant next.ρ next.p
-      (triad_feedback_reaches_exit process x)
+      (triad_feedback_reaches_exit process x hgate)
   refine ⟨r, ?_⟩
   calc
     (r : ℂ) = next.ρ * (1 - next.ρ) := hr
@@ -728,12 +738,18 @@ theorem triad_feedback_matches_exit_invariant
       exact process.triad.latticeFeedback_preserves_invariant
         (process.triad.stabilized x)
 
-theorem process_forces_critical_line
-    (process : Process) :
-    ∀ {ρ : ℂ}, NonrealStripZero ρ → ρ.re = 1 / 2 :=
-by
-  intro ρ hzero
-  exact zero_on_critical_line process hzero
+theorem triad_feedback_at_zero
+    (process : Process) {ρ : ℂ} (hzero : NonrealStripZero ρ) :
+    ∃ p : ℝ, p = process.P ρ ∧
+      process.exit
+        (process.triad.nextProcessState ⟨ρ, p⟩).ρ
+        (process.triad.nextProcessState ⟨ρ, p⟩).p ∧
+      ∃ r : ℝ,
+        (r : ℂ) = (process.triad.stabilized ⟨ρ, p⟩).successor.invariant := by
+  obtain ⟨_, _, _, _, p, hp, _, _, _, hgate, _, _, _, _⟩ :=
+    stages_at_zero process hzero
+  exact ⟨p, hp, triad_feedback_reaches_exit process ⟨ρ, p⟩ hgate,
+    triad_feedback_matches_exit_invariant process ⟨ρ, p⟩ hgate⟩
 
 /-!
 Remaining construction obligation: construct a concrete `zetaProcess : Process`
