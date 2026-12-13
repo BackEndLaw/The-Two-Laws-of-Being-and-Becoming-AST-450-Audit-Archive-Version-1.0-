@@ -7,16 +7,19 @@ This file formalizes the supplied coordinate characterization. It proves
 that, for a nonreal point, each listed *coordinate condition* is equivalent
 to lying on `Re(s) = 1/2`.
 
-Recorded status:
-
-Lean accepted Stage 2; the axiom check exited 0 with propext, Classical.choice, and Quot.sound.
-
-I revised comments in Stage 1 and Stage 2
+Historical status: the coordinate-characterization layer was previously checked
+with Lean and an axiom report listing propext, Classical.choice, and Quot.sound.
+The typed-transition additions below have not been compiled or axiom-checked.
 
 Convention: `P = a + b`, `Δ = a - b`, `λ = ab`, `A = ab/2`; hence
 `P^2 = Δ^2 + 8*A`. In Pairing A, `b = 1-s` and `P=1`. In Pairing B,
 `b = 1-conj(s)`. Whenever a share is compared by an inequality, its realness
 is included explicitly in the proposition.
+
+The critical-line equation is a coordinate condition, not a resting state
+or a jurisdiction. The intended interpretation is that identity is
+processed at the line rather than resting there. The
+coordinate theorems alone do not prove where such processing occurs.
 -/
 
 noncomputable section
@@ -550,6 +553,17 @@ def nextProcessState
     (x : CarriedState) : CarriedState :=
   (nextLattice H regime x).nextProcess
 
+theorem T_preserves_rho
+    (H : Triad)
+    (x : CarriedState) :
+    (T H x).ρ = x.ρ := by
+  calc
+    (T H x).ρ = (H.Q (H.CR x)).ρ :=
+      H.B_preserves_rho (H.Q (H.CR x))
+    _ = (H.CR (H.CR x)).ρ :=
+      H.Q_preserves_rho (H.CR x)
+    _ = x.ρ := by rw [H.CR_involutive x]
+
 theorem T_invariant
     (H : Triad)
     (x : CarriedState) :
@@ -597,6 +611,10 @@ namespace EightStageZetaChain
 
 abbrev NonrealStripZero := BudgetLawZeta.IsNonrealZetaZero
 
+theorem nonrealStripZero_im_ne_zero {ρ : ℂ} (hzero : NonrealStripZero ρ) :
+    ρ.im ≠ 0 :=
+  hzero.2.2.2
+
 theorem reflected_zero_of_strip_zero {ρ : ℂ} (hz : riemannZeta ρ = 0)
     (hpos : 0 < ρ.re) (hlt : ρ.re < 1) :
     riemannZeta (1 - ρ) = 0 := by
@@ -636,6 +654,11 @@ theorem strip_zeros_on_line_of_right_zero_free
       linarith
     exact (rightZeroFree ρ hright hnotone hz).elim
 
+inductive CollapseOutcome where
+  | debris
+  | successor
+deriving DecidableEq, Repr
+
 structure Process where
   P : ℂ → ℝ
   Δ : ℂ → ℝ
@@ -644,18 +667,25 @@ structure Process where
   collapse : ℂ → Prop
   minimalGenerative : ℂ → ℝ → Prop
   survivesCollapse : ℂ → ℝ → Prop
+  succession : ℂ → ℝ → Prop
+  collapseOutcome : ℂ → ℝ → CollapseOutcome
   admissibility : ℂ → ℝ → ℕ
   firstGate : ℂ → ℝ → Prop
   instantiationBridge : ℂ → ℝ → Prop
   secondBoundary : ℂ → ℝ → Prop
   continuityEngine : ℂ → ℝ → Prop
+  /-- Legacy proposition-level exit, not the typed successor survival and re-entry law. -/
   exit : ℂ → ℝ → Prop
   budget : ∀ ρ, P ρ ^ 2 = Δ ρ ^ 2 + 8 * A ρ
   zeroCausesDominance : ∀ ρ, NonrealStripZero ρ → Δ ρ ^ 2 > 8 * A ρ
   dominanceSignalsContradiction : ∀ ρ, Δ ρ ^ 2 > 8 * A ρ → contradiction ρ
   contradictionToCollapse : ∀ ρ, contradiction ρ → collapse ρ
-  collapseToSeed : ∀ ρ, collapse ρ →
-    minimalGenerative ρ (P ρ) ∧ survivesCollapse ρ (P ρ)
+  collapseToMinimalSeed : ∀ ρ, collapse ρ → minimalGenerative ρ (P ρ)
+  successionRequiresSurvivingRemainder :
+    ∀ ρ p, succession ρ p → survivesCollapse ρ p
+  collapseOutcomeSuccessorIffSurvives :
+    ∀ ρ p, collapse ρ →
+      (collapseOutcome ρ p = CollapseOutcome.successor ↔ survivesCollapse ρ p)
   seedToAdmissibility : ∀ ρ p, minimalGenerative ρ p →
     survivesCollapse ρ p → admissibility ρ p = 1
   admissibleToFirstGate : ∀ ρ p, admissibility ρ p = 1 → firstGate ρ p
@@ -665,6 +695,859 @@ structure Process where
   engineToExit : ∀ ρ p, continuityEngine ρ p → exit ρ p
   exitRealizesInvariant : ∀ ρ p, exit ρ p → ∃ r : ℝ, (r : ℂ) = ρ * (1 - ρ)
 
+theorem collapse_without_surviving_remainder_is_debris
+  (process : Process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hnotSurviving : ¬ process.survivesCollapse ρ p) :
+  process.collapseOutcome ρ p = CollapseOutcome.debris := by
+  cases hOutcome : process.collapseOutcome ρ p with
+  | debris => rfl
+  | successor =>
+      have hsurvives : process.survivesCollapse ρ p :=
+        (process.collapseOutcomeSuccessorIffSurvives ρ p hcollapse).mp hOutcome
+      exact (hnotSurviving hsurvives).elim
+
+theorem no_succession_without_surviving_remainder
+  (process : Process)
+  {ρ : ℂ} {p : ℝ}
+  (hnotSurviving : ¬ process.survivesCollapse ρ p) :
+  ¬ process.succession ρ p := by
+  intro hsuccession
+  exact hnotSurviving (process.successionRequiresSurvivingRemainder ρ p hsuccession)
+
+/-- The two jurisdictions, separate from the critical-line coordinate condition. -/
+inductive Jurisdiction where
+  | first
+  | forbidden
+deriving DecidableEq, Repr
+
+/-- Pre-existing data supplied to the construction hub. -/
+structure ConstructionSeed where
+  mass : ℝ
+  charge : ℝ
+  angular : ℝ
+  invariant : ℂ
+
+/-- A pre-existing seed whose jurisdiction is subject to transition laws. -/
+structure RemainderState where
+  ρ : ℂ
+  p : ℝ
+  sourceP : ℝ
+  jurisdiction : Jurisdiction
+  isRemainder :
+    p = sourceP
+
+/-- The state at the second boundary, before the continuity engine acts.
+Its forbidden tag is not a statement that the identity is at rest. -/
+structure BoundaryState where
+  ρ : ℂ
+  p : ℝ
+  sourceP : ℝ
+  boundaryInvariant : ℂ
+  jurisdiction : Jurisdiction
+  jurisdiction_is_forbidden :
+    jurisdiction = Jurisdiction.forbidden
+  preserves_source :
+    p = sourceP
+
+/-- A carrier constructed in processing, before survival and exit. -/
+structure ManufacturedCarrier where
+  ρ : ℂ
+  pTilde : ℝ
+  invariant : ℂ
+  jurisdiction : Jurisdiction
+  jurisdiction_is_processing :
+    jurisdiction = Jurisdiction.forbidden
+
+abbrev ManufacturedSuccessor := ManufacturedCarrier
+
+/-- A successor established in state space after successful exit. -/
+structure EstablishedCarrier where
+  ρ : ℂ
+  p : ℝ
+  invariant : ℂ
+  jurisdiction : Jurisdiction
+  jurisdiction_is_established :
+    jurisdiction = Jurisdiction.first
+
+/-- Instantiation of an activated complex pattern as a real value. -/
+def PatternInstantiationLaw (Ginst : ℂ → Prop) (Rα : ℂ → ℝ) : Prop :=
+  ∀ z, Ginst z → (Rα z : ℂ) = z
+
+/-- Typed transition data connecting the proposition-level Process to
+the holographic Triad. -/
+structure TypedTransition (process : Process) where
+  triad : HolographicTriad.Triad
+  regime : HolographicTriad.FIRCRegime
+
+  construct_initial_carrier : ConstructionSeed → ManufacturedCarrier
+
+  initial_carrier_preserves_invariant :
+    ∀ seed, (construct_initial_carrier seed).invariant = seed.invariant
+
+  initial_carrier_has_process_seed :
+    ∀ seed, (construct_initial_carrier seed).pTilde =
+      process.P (construct_initial_carrier seed).ρ
+
+  initial_carrier_survives_exit : ManufacturedCarrier → Prop
+
+  exit_initial_carrier :
+    ∀ carrier : ManufacturedCarrier,
+      initial_carrier_survives_exit carrier → EstablishedCarrier
+
+  initial_exit_preserves_carrier :
+    ∀ (carrier : ManufacturedCarrier)
+      (hsurvival : initial_carrier_survives_exit carrier),
+      (exit_initial_carrier carrier hsurvival).ρ = carrier.ρ ∧
+      (exit_initial_carrier carrier hsurvival).p = carrier.pTilde ∧
+      (exit_initial_carrier carrier hsurvival).invariant = carrier.invariant
+
+  /-- Collapse is eventual, rather than simultaneous with establishment. -/
+  collapse_at : EstablishedCarrier → ℕ → Prop
+
+  established_identity_eventually_collapses :
+    ∀ carrier : EstablishedCarrier,
+      ∃ lifetime, collapse_at carrier (Nat.succ lifetime)
+
+  collapse_at_implies_process_collapse :
+    ∀ (carrier : EstablishedCarrier) (generation : ℕ),
+      collapse_at carrier generation → process.collapse carrier.ρ
+
+  gate_is_open : ℂ → Prop
+
+  open_gate_after_collapse : ∀ {ρ}, process.collapse ρ → gate_is_open ρ
+
+  remainder :
+    ∀ (_ρ : ℂ) (_p : ℝ), RemainderState
+
+  remainder_preserves_seed :
+    ∀ (ρ : ℂ) (p : ℝ),
+      (remainder ρ p).ρ = ρ ∧
+      (remainder ρ p).p = p
+
+  /-- The assumed jurisdiction of the pre-existing remainder after collapse. -/
+  remainder_enters_second_jurisdiction :
+    ∀ {ρ : ℂ} {p : ℝ}
+      (_hcollapse : process.collapse ρ)
+      (_hsurvives : process.survivesCollapse ρ p)
+      (_hgate : gate_is_open ρ)
+      (_hbridge : process.instantiationBridge ρ p),
+      (remainder ρ p).jurisdiction = Jurisdiction.forbidden
+
+  remainder_has_source :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (_hcollapse : process.collapse ρ)
+      (_hminimal : process.minimalGenerative ρ p)
+      (_hsurvives : process.survivesCollapse ρ p),
+      (remainder ρ p).sourceP = process.P ρ
+
+  remainder_to_boundary :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (_hcollapse : process.collapse ρ)
+      (_hminimal : process.minimalGenerative ρ p)
+      (_hsurvives : process.survivesCollapse ρ p),
+      BoundaryState
+
+  boundary_preserves_remainder :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p),
+      (remainder_to_boundary ρ p hcollapse hminimal hsurvives).p =
+        (remainder ρ p).p
+
+  boundary_to_carried :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (_hcollapse : process.collapse ρ)
+      (_hminimal : process.minimalGenerative ρ p)
+      (_hsurvives : process.survivesCollapse ρ p),
+      HolographicTriad.CarriedState
+
+  carried_has_original_rho :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p),
+      (boundary_to_carried ρ p hcollapse hminimal hsurvives).ρ = ρ
+
+  carried_has_boundary_seed :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p),
+      (boundary_to_carried ρ p hcollapse hminimal hsurvives).p =
+        (remainder_to_boundary ρ p hcollapse hminimal hsurvives).p
+
+  holographic_successor :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (_hcollapse : process.collapse ρ)
+      (_hminimal : process.minimalGenerative ρ p)
+      (_hsurvives : process.survivesCollapse ρ p),
+      HolographicTriad.SuccessorState
+
+  holographic_successor_is_triad_output :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p),
+      holographic_successor ρ p hcollapse hminimal hsurvives =
+        HolographicTriad.T triad
+          (boundary_to_carried ρ p hcollapse hminimal hsurvives)
+
+  /-- Construction consumes the holographic output as well as the engine law. -/
+  manufacture_successor_from_remainder :
+    ∀ {ρ : ℂ} {p : ℝ}
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p),
+      (remainder ρ p).jurisdiction = Jurisdiction.forbidden →
+      process.instantiationBridge ρ p →
+      process.continuityEngine ρ p →
+      (processed : HolographicTriad.SuccessorState) →
+      processed = holographic_successor ρ p hcollapse hminimal hsurvives →
+      ManufacturedSuccessor
+
+  manufactured_successor_preserves_original_zero :
+    ∀ {ρ : ℂ} {p : ℝ}
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p)
+      (hsecond : (remainder ρ p).jurisdiction = Jurisdiction.forbidden)
+      (hbridge : process.instantiationBridge ρ p)
+      (hengine : process.continuityEngine ρ p)
+      (processed : HolographicTriad.SuccessorState)
+      (hprocessed : processed = holographic_successor ρ p hcollapse hminimal hsurvives),
+      (manufacture_successor_from_remainder hcollapse hminimal hsurvives
+        hsecond hbridge hengine processed hprocessed).ρ = ρ
+
+  holographicPattern :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (_hcollapse : process.collapse ρ)
+      (_hminimal : process.minimalGenerative ρ p)
+      (_hsurvives : process.survivesCollapse ρ p),
+      ℂ
+
+  holographicPattern_is_output :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p),
+      holographicPattern ρ p hcollapse hminimal hsurvives =
+        (holographic_successor ρ p hcollapse hminimal hsurvives).invariant
+
+  holographic_successor_preserves_original_zero :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p),
+      (holographic_successor ρ p hcollapse hminimal hsurvives).ρ = ρ
+
+  manufactured_successor_preserves_holographic_invariant :
+    ∀ {ρ : ℂ} {p : ℝ}
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p)
+      (hsecond : (remainder ρ p).jurisdiction = Jurisdiction.forbidden)
+      (hbridge : process.instantiationBridge ρ p)
+      (hengine : process.continuityEngine ρ p)
+      (processed : HolographicTriad.SuccessorState)
+      (hprocessed : processed = holographic_successor ρ p hcollapse hminimal hsurvives),
+      (manufacture_successor_from_remainder hcollapse hminimal hsurvives
+        hsecond hbridge hengine processed hprocessed).invariant =
+        (holographic_successor ρ p hcollapse hminimal hsurvives).invariant
+
+  successor_survives_exit : ManufacturedSuccessor → Prop
+
+  exit_successor_to_state_space :
+    ∀ (successor : ManufacturedSuccessor),
+      successor_survives_exit successor → EstablishedCarrier
+
+  exit_preserves_successor :
+    ∀ (successor : ManufacturedSuccessor)
+      (hsurvival : successor_survives_exit successor),
+      (exit_successor_to_state_space successor hsurvival).ρ = successor.ρ ∧
+      (exit_successor_to_state_space successor hsurvival).p = successor.pTilde ∧
+      (exit_successor_to_state_space successor hsurvival).invariant = successor.invariant
+
+  exit_realizes_successor_invariant :
+    ∀ (successor : ManufacturedSuccessor)
+      (hsurvival : successor_survives_exit successor),
+      ∃ r : ℝ,
+        (r : ℂ) = (exit_successor_to_state_space successor hsurvival).invariant
+
+  Ginst : ℂ → Prop
+  Rα : ℂ → ℝ
+  instantiationLaw : PatternInstantiationLaw Ginst Rα
+  bridgeActivatesInstantiation :
+    ∀ (ρ : ℂ) (p : ℝ)
+      (hcollapse : process.collapse ρ)
+      (hminimal : process.minimalGenerative ρ p)
+      (hsurvives : process.survivesCollapse ρ p),
+      process.instantiationBridge ρ p →
+      Ginst (holographicPattern ρ p hcollapse hminimal hsurvives)
+
+theorem established_carrier_eventually_collapses
+  (process : Process)
+  (transition : TypedTransition process)
+  (carrier : EstablishedCarrier) :
+  ∃ generation,
+    transition.collapse_at carrier (Nat.succ generation) ∧
+      process.collapse carrier.ρ := by
+  obtain ⟨lifetime, hcollapse⟩ :=
+    transition.established_identity_eventually_collapses carrier
+  exact ⟨lifetime, hcollapse,
+    transition.collapse_at_implies_process_collapse
+      carrier (Nat.succ lifetime) hcollapse⟩
+
+theorem remainder_preserves_process_seed
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p) :
+  (transition.remainder ρ p).p = process.P ρ := by
+  calc
+    (transition.remainder ρ p).p = (transition.remainder ρ p).sourceP :=
+      (transition.remainder ρ p).isRemainder
+    _ = process.P ρ :=
+      transition.remainder_has_source ρ p hcollapse hminimal hsurvives
+
+theorem boundary_preserves_remainder_source
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p) :
+  (transition.remainder_to_boundary ρ p hcollapse hminimal hsurvives).sourceP =
+    (transition.remainder ρ p).sourceP := by
+  calc
+    (transition.remainder_to_boundary ρ p hcollapse hminimal hsurvives).sourceP =
+        (transition.remainder_to_boundary ρ p hcollapse hminimal hsurvives).p :=
+      (transition.remainder_to_boundary
+        ρ p hcollapse hminimal hsurvives).preserves_source.symm
+    _ = (transition.remainder ρ p).p :=
+      transition.boundary_preserves_remainder ρ p hcollapse hminimal hsurvives
+    _ = (transition.remainder ρ p).sourceP :=
+      (transition.remainder ρ p).isRemainder
+
+theorem boundary_preserves_process_seed
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p) :
+  (transition.remainder_to_boundary
+    ρ p hcollapse hminimal hsurvives).sourceP = process.P ρ := by
+  calc
+    (transition.remainder_to_boundary
+      ρ p hcollapse hminimal hsurvives).sourceP =
+        (transition.remainder ρ p).sourceP :=
+      boundary_preserves_remainder_source
+        process transition hcollapse hminimal hsurvives
+    _ = process.P ρ :=
+      transition.remainder_has_source ρ p hcollapse hminimal hsurvives
+
+/-- The first carrier is established only after its constructed form survives exit. -/
+def initial_established_carrier
+  (process : Process)
+  (transition : TypedTransition process)
+  (seed : ConstructionSeed)
+  (hsurvival : transition.initial_carrier_survives_exit
+    (transition.construct_initial_carrier seed)) : EstablishedCarrier :=
+  transition.exit_initial_carrier (transition.construct_initial_carrier seed) hsurvival
+
+theorem initial_established_preserves_seed
+  (process : Process)
+  (transition : TypedTransition process)
+  (seed : ConstructionSeed)
+  (hsurvival : transition.initial_carrier_survives_exit
+    (transition.construct_initial_carrier seed)) :
+  (initial_established_carrier process transition seed hsurvival).p =
+    process.P (initial_established_carrier process transition seed hsurvival).ρ ∧
+  (initial_established_carrier process transition seed hsurvival).invariant =
+    seed.invariant := by
+  have hpreserved :=
+    transition.initial_exit_preserves_carrier
+      (transition.construct_initial_carrier seed) hsurvival
+  dsimp only [initial_established_carrier]
+  constructor
+  · rw [hpreserved.2.1, hpreserved.1]
+    exact transition.initial_carrier_has_process_seed seed
+  · exact hpreserved.2.2.trans (transition.initial_carrier_preserves_invariant seed)
+
+theorem collapse_activates_remainder_transition
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hsurvives : process.survivesCollapse ρ p)
+  (hbridge : process.instantiationBridge ρ p) :
+  ∃ remainder : RemainderState,
+    remainder = transition.remainder ρ p ∧
+    remainder.ρ = ρ ∧ remainder.p = p ∧
+    remainder.jurisdiction = Jurisdiction.forbidden := by
+  exact ⟨transition.remainder ρ p, rfl,
+    (transition.remainder_preserves_seed ρ p).1,
+    (transition.remainder_preserves_seed ρ p).2,
+    transition.remainder_enters_second_jurisdiction hcollapse hsurvives
+      (transition.open_gate_after_collapse hcollapse) hbridge⟩
+
+theorem remainder_forces_processing
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p) :
+  ∃ successor : ManufacturedSuccessor,
+    successor.ρ = ρ ∧ successor.jurisdiction = Jurisdiction.forbidden := by
+  have hadmissible := process.seedToAdmissibility ρ p hminimal hsurvives
+  have hfirst := process.admissibleToFirstGate ρ p hadmissible
+  have hbridge := process.firstGateToBridge ρ p hfirst
+  have hsecond :=
+    transition.remainder_enters_second_jurisdiction hcollapse hsurvives
+      (transition.open_gate_after_collapse hcollapse) hbridge
+  have hboundary := process.bridgeToSecondBoundary ρ p hbridge
+  have hengine := process.secondBoundaryToEngine ρ p hboundary
+  let successor :=
+    transition.manufacture_successor_from_remainder
+      hcollapse hminimal hsurvives hsecond hbridge hengine
+      (transition.holographic_successor ρ p hcollapse hminimal hsurvives) rfl
+  exact ⟨successor,
+    transition.manufactured_successor_preserves_original_zero
+      hcollapse hminimal hsurvives hsecond hbridge hengine
+      (transition.holographic_successor ρ p hcollapse hminimal hsurvives) rfl,
+    successor.jurisdiction_is_processing⟩
+
+theorem holographic_output_original_pattern
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p) :
+  (transition.holographic_successor
+    ρ p hcollapse hminimal hsurvives).invariant =
+    ρ * (1 - ρ) := by
+  rw [transition.holographic_successor_is_triad_output
+    ρ p hcollapse hminimal hsurvives]
+  calc
+    (HolographicTriad.T
+      transition.triad
+      (transition.boundary_to_carried
+        ρ p hcollapse hminimal hsurvives)).invariant =
+      (transition.boundary_to_carried
+        ρ p hcollapse hminimal hsurvives).ρ *
+        (1 - (transition.boundary_to_carried
+          ρ p hcollapse hminimal hsurvives).ρ) :=
+      HolographicTriad.T_invariant
+        transition.triad
+        (transition.boundary_to_carried
+          ρ p hcollapse hminimal hsurvives)
+    _ = ρ * (1 - ρ) := by
+          rw [transition.carried_has_original_rho
+            ρ p hcollapse hminimal hsurvives]
+
+/-- The processing-stage successor; its construction does not imply survival. -/
+def processed_successor
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p)
+  (hbridge : process.instantiationBridge ρ p) : ManufacturedSuccessor := by
+  have hgate : transition.gate_is_open ρ :=
+    transition.open_gate_after_collapse hcollapse
+  have hsecond :
+      (transition.remainder ρ p).jurisdiction = Jurisdiction.forbidden :=
+    transition.remainder_enters_second_jurisdiction
+      hcollapse hsurvives hgate hbridge
+  have hengine : process.continuityEngine ρ p :=
+    process.secondBoundaryToEngine
+      ρ p (process.bridgeToSecondBoundary ρ p hbridge)
+  exact transition.manufacture_successor_from_remainder
+    hcollapse hminimal hsurvives hsecond hbridge hengine
+    (transition.holographic_successor ρ p hcollapse hminimal hsurvives) rfl
+
+/--
+A successor is established only after a successful exit-survival proof.
+The theorem does not claim that every manufactured successor survives.
+-/
+theorem transition_to_next_established_node
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p)
+  (hbridge : process.instantiationBridge ρ p)
+  (hexit : transition.successor_survives_exit
+    (processed_successor process transition hcollapse hminimal hsurvives hbridge)) :
+  ∃ next : EstablishedCarrier,
+    next.jurisdiction = Jurisdiction.first ∧
+    next.ρ = ρ ∧
+    next.p =
+      (processed_successor process transition hcollapse hminimal hsurvives hbridge).pTilde ∧
+    next.invariant = ρ * (1 - ρ) ∧
+    ∃ r : ℝ, (r : ℂ) = next.invariant := by
+  let successor :=
+    processed_successor process transition hcollapse hminimal hsurvives hbridge
+  let next := transition.exit_successor_to_state_space successor hexit
+  have hpreserved := transition.exit_preserves_successor successor hexit
+  have hsecond :=
+    transition.remainder_enters_second_jurisdiction hcollapse hsurvives
+      (transition.open_gate_after_collapse hcollapse) hbridge
+  have hengine :=
+    process.secondBoundaryToEngine ρ p (process.bridgeToSecondBoundary ρ p hbridge)
+  have hρ : successor.ρ = ρ :=
+    transition.manufactured_successor_preserves_original_zero
+      hcollapse hminimal hsurvives hsecond hbridge hengine
+      (transition.holographic_successor ρ p hcollapse hminimal hsurvives) rfl
+  have hinvariant :
+      successor.invariant =
+        (transition.holographic_successor ρ p hcollapse hminimal hsurvives).invariant :=
+    transition.manufactured_successor_preserves_holographic_invariant
+      hcollapse hminimal hsurvives hsecond hbridge hengine
+      (transition.holographic_successor ρ p hcollapse hminimal hsurvives) rfl
+  refine ⟨next, next.jurisdiction_is_established, ?_, ?_, ?_, ?_⟩
+  · exact hpreserved.1.trans hρ
+  · exact hpreserved.2.1
+  · exact hpreserved.2.2.trans
+      (hinvariant.trans
+        (holographic_output_original_pattern
+          process transition hcollapse hminimal hsurvives))
+  · exact transition.exit_realizes_successor_invariant successor hexit
+
+/-- Construct from the process seed after the successor outcome is supplied. -/
+def processed_process_seed_successor
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ}
+  (hcollapse : process.collapse ρ)
+  (houtcome :
+    process.collapseOutcome ρ (process.P ρ) = CollapseOutcome.successor) :
+  ManufacturedSuccessor := by
+  have hminimal : process.minimalGenerative ρ (process.P ρ) :=
+    process.collapseToMinimalSeed ρ hcollapse
+  have hsurvives : process.survivesCollapse ρ (process.P ρ) :=
+    (process.collapseOutcomeSuccessorIffSurvives ρ (process.P ρ) hcollapse).mp
+      houtcome
+  have hadmissible : process.admissibility ρ (process.P ρ) = 1 :=
+    process.seedToAdmissibility ρ (process.P ρ) hminimal hsurvives
+  have hfirst : process.firstGate ρ (process.P ρ) :=
+    process.admissibleToFirstGate ρ (process.P ρ) hadmissible
+  have hbridge : process.instantiationBridge ρ (process.P ρ) :=
+    process.firstGateToBridge ρ (process.P ρ) hfirst
+  exact processed_successor process transition hcollapse hminimal hsurvives hbridge
+
+/--
+Returns the next established carrier only conditionally on the
+successor outcome and successful successor exit.
+-/
+def next_established_carrier
+    (process : Process)
+    (transition : TypedTransition process)
+    (current : EstablishedCarrier)
+    (_hseed : current.p = process.P current.ρ)
+    (generation : ℕ)
+    (hcollapseAt :
+      transition.collapse_at current (Nat.succ generation))
+    (houtcome :
+      process.collapseOutcome current.ρ (process.P current.ρ) =
+        CollapseOutcome.successor)
+    (hexit :
+      transition.successor_survives_exit
+        (processed_process_seed_successor
+          process
+          transition
+          (transition.collapse_at_implies_process_collapse
+            current
+            (Nat.succ generation)
+            hcollapseAt)
+          houtcome)) :
+    EstablishedCarrier := by
+  exact transition.exit_successor_to_state_space
+    (processed_process_seed_successor
+      process
+      transition
+      (transition.collapse_at_implies_process_collapse
+        current
+        (Nat.succ generation)
+        hcollapseAt)
+      houtcome)
+    hexit
+
+theorem next_established_carrier_realizes_successor_invariant
+  (process : Process)
+  (transition : TypedTransition process)
+  (current : EstablishedCarrier)
+  (hseed : current.p = process.P current.ρ)
+  (generation : ℕ)
+  (hcollapseAt : transition.collapse_at current (Nat.succ generation))
+  (houtcome : process.collapseOutcome current.ρ (process.P current.ρ) =
+    CollapseOutcome.successor)
+  (hexit : transition.successor_survives_exit
+    (processed_process_seed_successor process transition
+      (transition.collapse_at_implies_process_collapse
+        current (Nat.succ generation) hcollapseAt) houtcome)) :
+  ∃ r : ℝ,
+    (r : ℂ) =
+      (next_established_carrier process transition current
+        hseed generation hcollapseAt houtcome hexit).invariant ∧
+    (r : ℂ) =
+      (processed_process_seed_successor process transition
+        (transition.collapse_at_implies_process_collapse
+          current (Nat.succ generation) hcollapseAt) houtcome).invariant := by
+  let successor :=
+    processed_process_seed_successor process transition
+      (transition.collapse_at_implies_process_collapse
+        current (Nat.succ generation) hcollapseAt) houtcome
+  obtain ⟨r, hr⟩ := transition.exit_realizes_successor_invariant successor hexit
+  have hpreserved := transition.exit_preserves_successor successor hexit
+  exact ⟨r, hr, hr.trans hpreserved.2.2⟩
+
+/-- One cycle from an established carrier, conditional on its successor's survival. -/
+def EstablishedStep
+  (process : Process)
+  (transition : TypedTransition process)
+  (current next : EstablishedCarrier) : Prop :=
+  ∃ (hseed : current.p = process.P current.ρ)
+    (generation : ℕ)
+    (hcollapseAt : transition.collapse_at current (Nat.succ generation))
+    (houtcome : process.collapseOutcome current.ρ (process.P current.ρ) =
+      CollapseOutcome.successor)
+    (hexit : transition.successor_survives_exit
+      (processed_process_seed_successor process transition
+        (transition.collapse_at_implies_process_collapse
+          current (Nat.succ generation) hcollapseAt) houtcome)),
+    next = next_established_carrier process transition current
+      hseed generation hcollapseAt houtcome hexit
+
+theorem next_established_carrier_is_step
+  (process : Process)
+  (transition : TypedTransition process)
+  (current : EstablishedCarrier)
+  (hseed : current.p = process.P current.ρ)
+  (generation : ℕ)
+  (hcollapseAt : transition.collapse_at current (Nat.succ generation))
+  (houtcome : process.collapseOutcome current.ρ (process.P current.ρ) =
+    CollapseOutcome.successor)
+  (hexit : transition.successor_survives_exit
+    (processed_process_seed_successor process transition
+      (transition.collapse_at_implies_process_collapse
+        current (Nat.succ generation) hcollapseAt) houtcome)) :
+  EstablishedStep process transition current
+    (next_established_carrier process transition current
+      hseed generation hcollapseAt houtcome hexit) := by
+  exact ⟨hseed, generation, hcollapseAt, houtcome, hexit, rfl⟩
+
+/-- Finite repetition requires the conditions of each step, including survival. -/
+inductive EstablishedPath
+  (process : Process) (transition : TypedTransition process) :
+    EstablishedCarrier → EstablishedCarrier → Prop where
+  | refl (current : EstablishedCarrier) : EstablishedPath process transition current current
+  | step {current next last : EstablishedCarrier} :
+      EstablishedStep process transition current next →
+      EstablishedPath process transition next last →
+      EstablishedPath process transition current last
+
+theorem holographic_instantiation_bridge
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p)
+  (hbridge : process.instantiationBridge ρ p) :
+  ∃ r : ℝ, (r : ℂ) =
+    (transition.holographic_successor
+      ρ p hcollapse hminimal hsurvives).invariant := by
+  let z :=
+    transition.holographicPattern ρ p hcollapse hminimal hsurvives
+  have hG : transition.Ginst z := by
+    dsimp [z]
+    exact transition.bridgeActivatesInstantiation
+      ρ p hcollapse hminimal hsurvives hbridge
+  refine ⟨transition.Rα z, ?_⟩
+  calc
+    (transition.Rα z : ℂ) = z :=
+      transition.instantiationLaw z hG
+    _ = (transition.holographic_successor
+          ρ p hcollapse hminimal hsurvives).invariant := by
+      dsimp [z]
+      exact transition.holographicPattern_is_output
+        ρ p hcollapse hminimal hsurvives
+
+theorem instantiation_realizes_original_pattern
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p)
+  (hbridge : process.instantiationBridge ρ p) :
+  ∃ r : ℝ, (r : ℂ) = ρ * (1 - ρ) := by
+  obtain ⟨r, hr⟩ :=
+    holographic_instantiation_bridge
+      process transition hcollapse hminimal hsurvives hbridge
+  have hsecond :=
+    transition.remainder_enters_second_jurisdiction hcollapse hsurvives
+      (transition.open_gate_after_collapse hcollapse) hbridge
+  have hboundary := process.bridgeToSecondBoundary ρ p hbridge
+  have hengine := process.secondBoundaryToEngine ρ p hboundary
+  let successor :=
+    transition.manufacture_successor_from_remainder
+      hcollapse hminimal hsurvives hsecond hbridge hengine
+      (transition.holographic_successor ρ p hcollapse hminimal hsurvives) rfl
+  have hmanufactured :
+      successor.invariant =
+        (transition.holographic_successor
+          ρ p hcollapse hminimal hsurvives).invariant :=
+    transition.manufactured_successor_preserves_holographic_invariant
+      hcollapse hminimal hsurvives hsecond hbridge hengine
+      (transition.holographic_successor ρ p hcollapse hminimal hsurvives) rfl
+  have hpattern :
+      (transition.holographic_successor
+        ρ p hcollapse hminimal hsurvives).invariant =
+        ρ * (1 - ρ) :=
+    holographic_output_original_pattern
+      process transition hcollapse hminimal hsurvives
+  refine ⟨r, ?_⟩
+  calc
+    (r : ℂ) =
+        (transition.holographic_successor
+          ρ p hcollapse hminimal hsurvives).invariant := hr
+    _ = successor.invariant := hmanufactured.symm
+    _ = ρ * (1 - ρ) := hmanufactured.trans hpattern
+
+theorem exit_with_instantiated_pattern
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ} {p : ℝ}
+  (hcollapse : process.collapse ρ)
+  (hminimal : process.minimalGenerative ρ p)
+  (hsurvives : process.survivesCollapse ρ p)
+  (hbridge : process.instantiationBridge ρ p) :
+  ∃ r : ℝ, process.exit ρ p ∧ (r : ℂ) = ρ * (1 - ρ) := by
+  have hboundary := process.bridgeToSecondBoundary ρ p hbridge
+  have hengine := process.secondBoundaryToEngine ρ p hboundary
+  have hexit := process.engineToExit ρ p hengine
+  obtain ⟨r, hr⟩ :=
+    instantiation_realizes_original_pattern
+      process transition hcollapse hminimal hsurvives hbridge
+  exact ⟨r, hexit, hr⟩
+
+theorem zero_collapse_seed
+  (process : Process)
+  {ρ : ℂ}
+  (hzero : NonrealStripZero ρ)
+  (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
+  process.collapse ρ ∧
+  process.minimalGenerative ρ (process.P ρ) ∧
+  process.survivesCollapse ρ (process.P ρ) := by
+  have hdom := process.zeroCausesDominance ρ hzero
+  have hcontr := process.dominanceSignalsContradiction ρ hdom
+  have hcollapse := process.contradictionToCollapse ρ hcontr
+  have hminimal := process.collapseToMinimalSeed ρ hcollapse
+  exact ⟨hcollapse, hminimal, hsurvives⟩
+
+theorem zero_remainder_preserves_process_seed
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ}
+  (hzero : NonrealStripZero ρ)
+  (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
+  (transition.remainder ρ (process.P ρ)).p = process.P ρ := by
+  obtain ⟨hcollapse, hminimal, hsurvives⟩ :=
+    zero_collapse_seed process hzero hsurvives
+  exact remainder_preserves_process_seed
+    process transition hcollapse hminimal hsurvives
+
+theorem every_zero_forces_remainder_processing
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ}
+  (hzero : NonrealStripZero ρ)
+  (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
+  ∃ successor : ManufacturedSuccessor,
+    successor.jurisdiction = Jurisdiction.forbidden
+    ∧ successor.ρ = ρ := by
+  let hseed := zero_collapse_seed process hzero hsurvives
+  obtain ⟨successor, hρ, hsector⟩ :=
+    remainder_forces_processing
+      process transition hseed.1 hseed.2.1 hseed.2.2
+  exact ⟨successor, hsector, hρ⟩
+
+/-- The zero's successor is constructed in the processing jurisdiction. -/
+theorem every_zero_forced_through_successor_sector
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ}
+  (hzero : NonrealStripZero ρ)
+  (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
+  ∃ successor : ManufacturedSuccessor,
+    successor.jurisdiction = Jurisdiction.forbidden ∧ successor.ρ = ρ :=
+  every_zero_forces_remainder_processing process transition hzero hsurvives
+
+theorem successor_forces_original_critical_line
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ}
+  (hzero : NonrealStripZero ρ)
+  (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
+  ρ.re = 1 / 2 := by
+  let hseed := zero_collapse_seed process hzero hsurvives
+
+  have hadmissible :=
+    process.seedToAdmissibility ρ (process.P ρ) hseed.2.1 hseed.2.2
+  have hgate := process.admissibleToFirstGate ρ (process.P ρ) hadmissible
+  have hbridge := process.firstGateToBridge ρ (process.P ρ) hgate
+
+  obtain ⟨r, _hexit, hr⟩ :=
+    exit_with_instantiated_pattern
+      process
+      transition
+      hseed.1
+      hseed.2.1
+      hseed.2.2
+      hbridge
+
+  have hreal : ∃ r : ℝ, ρ * (1 - ρ) = (r : ℂ) := by
+    exact ⟨r, hr.symm⟩
+
+  have himag : ρ.im ≠ 0 := nonrealStripZero_im_ne_zero hzero
+
+  exact BudgetLawStage2.critical_line_of_real_instantiation
+    himag
+    hreal
+
+theorem successor_sector_forces_critical_line
+  (process : Process)
+  (transition : TypedTransition process)
+  {ρ : ℂ}
+  (hzero : NonrealStripZero ρ)
+  (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
+  ρ.re = 1 / 2 :=
+  successor_forces_original_critical_line process transition hzero hsurvives
+
+/-- A conditional coordinate conclusion, not an assertion that the zero
+or its identity rests on the critical line. -/
+theorem every_nontrivial_zero_forced_on_critical_line
+  (process : Process)
+  (transition : TypedTransition process) :
+  ∀ {ρ : ℂ}, NonrealStripZero ρ →
+    process.survivesCollapse ρ (process.P ρ) → ρ.re = 1 / 2 := by
+  intro ρ hzero hsurvives
+  exact successor_sector_forces_critical_line
+    process
+    transition
+    hzero hsurvives
+
 theorem dominance_crosses_half (process : Process) {ρ : ℂ}
     (hzero : NonrealStripZero ρ) :
     2 * process.Δ ρ ^ 2 > process.P ρ ^ 2 := by
@@ -672,7 +1555,9 @@ theorem dominance_crosses_half (process : Process) {ρ : ℂ}
   have hdominance := process.zeroCausesDominance ρ hzero
   linarith
 
-theorem stages_at_zero (process : Process) {ρ : ℂ} (hzero : NonrealStripZero ρ) :
+theorem stages_at_zero (process : Process) {ρ : ℂ}
+    (hzero : NonrealStripZero ρ)
+    (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
     process.P ρ ^ 2 = process.Δ ρ ^ 2 + 8 * process.A ρ ∧
       process.Δ ρ ^ 2 > 8 * process.A ρ ∧
       process.contradiction ρ ∧ process.collapse ρ ∧
@@ -684,7 +1569,7 @@ theorem stages_at_zero (process : Process) {ρ : ℂ} (hzero : NonrealStripZero 
   have hdominance := process.zeroCausesDominance ρ hzero
   have hcontradiction := process.dominanceSignalsContradiction ρ hdominance
   have hcollapse := process.contradictionToCollapse ρ hcontradiction
-  obtain ⟨hminimal, hsurvives⟩ := process.collapseToSeed ρ hcollapse
+  have hminimal := process.collapseToMinimalSeed ρ hcollapse
   let p := process.P ρ
   have hadmissible := process.seedToAdmissibility ρ p hminimal hsurvives
   have hgate := process.admissibleToFirstGate ρ p hadmissible
@@ -696,15 +1581,19 @@ theorem stages_at_zero (process : Process) {ρ : ℂ} (hzero : NonrealStripZero 
     hminimal, hsurvives, hadmissible, hgate, hbridge, hboundary, hengine, hexit⟩
 
 theorem zero_seed_admissible (process : Process) {ρ : ℂ}
-    (hzero : NonrealStripZero ρ) :
+    (hzero : NonrealStripZero ρ)
+    (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
     process.admissibility ρ (process.P ρ) = 1 := by
   obtain ⟨_, _, _, _, p, hp, _, _, hadmissible, _, _, _, _, _⟩ :=
-    stages_at_zero process hzero
+    stages_at_zero process hzero hsurvives
   simpa only [hp] using hadmissible
 
 theorem zero_on_critical_line (process : Process) {ρ : ℂ}
-    (hzero : NonrealStripZero ρ) : ρ.re = 1 / 2 := by
-  obtain ⟨_, _, _, _, p, _, _, _, _, _, _, _, _, hexit⟩ := stages_at_zero process hzero
+    (hzero : NonrealStripZero ρ)
+    (hsurvives : process.survivesCollapse ρ (process.P ρ)) :
+    ρ.re = 1 / 2 := by
+  obtain ⟨_, _, _, _, p, _, _, _, _, _, _, _, _, hexit⟩ :=
+    stages_at_zero process hzero hsurvives
   obtain ⟨r, hr⟩ := process.exitRealizesInvariant ρ p hexit
   have him : (ρ * (1 - ρ)).im = 0 := by
     rw [← hr]
@@ -720,13 +1609,16 @@ theorem zero_on_critical_line (process : Process) {ρ : ℂ}
 
 theorem process_forces_critical_line
     (process : Process) :
-    ∀ {ρ : ℂ}, NonrealStripZero ρ → ρ.re = 1 / 2 :=
+    ∀ {ρ : ℂ}, NonrealStripZero ρ →
+      process.survivesCollapse ρ (process.P ρ) → ρ.re = 1 / 2 :=
 by
-  intro ρ hzero
-  exact zero_on_critical_line process hzero
+  intro ρ hzero hsurvives
+  exact zero_on_critical_line process hzero hsurvives
 
 /-!
-The concrete process–Triad compatibility remains to be formalized.
+The typed process–Triad transition layer is formalized above.
+Concrete constructions of `Process` and `TypedTransition` remain
+to be supplied for each specific application.
 -/
 
 end EightStageZetaChain
