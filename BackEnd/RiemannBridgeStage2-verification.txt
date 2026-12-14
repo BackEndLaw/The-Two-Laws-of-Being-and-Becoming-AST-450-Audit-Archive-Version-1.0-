@@ -1,3 +1,21 @@
+RiemannBridgeStage2.lean — verification report
+Date: 2026-12-14
+File checked: $HOME/twolaws/BackEnd/RiemannBridgeStage2.lean
+Compiler: lake env lean, run from $HOME/mathlib4 (master), elan on PATH
+
 Lean: exit code 0.
-Axiom check: exit code 0; propext, Classical.choice, and Quot.sound.
-Sorry check: no sorry or admit matches; search exit code 1 means no matches.
+The whole file compiled, including the typed-transition layer.
+
+Sorry check: exit code 1.
+No sorry or admit matches. Exit code 1 means the search found nothing.
+
+Axiom check: exit code 0.
+Unique axioms:
+  Classical.choice
+  Quot.sound
+  propext
+sorryAx is absent.
+
+Result: the checked file typechecks with no incomplete proofs and only the three standard axioms.
+
+Scope: this records the compile, sorry search, and axiom print of that local file. It does not supply the concrete Process and TypedTransition constructions that the file still leaves open, and it does not by itself update the file header.
