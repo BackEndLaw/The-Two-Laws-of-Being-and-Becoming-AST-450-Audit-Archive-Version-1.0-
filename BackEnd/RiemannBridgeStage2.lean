@@ -928,8 +928,8 @@ structure TypedTransition (process : Process) where
       (hminimal : process.minimalGenerative ρ p),
       process.instantiationBridge ρ p →
       Ginst (holographicPattern ρ p hcollapse hminimal)
-/-- Spent-key irreversibility: once a seed `p` is spent in collapse and enters
-  the forbidden processing jurisdiction, it cannot revert to its unspent pre-collapse state. -/
+  /-- Spent-key irreversibility: once a seed `p` is spent in collapse and enters
+    the forbidden processing jurisdiction, it cannot revert to its unspent pre-collapse state. -/
   key_spent : ℂ → ℝ → Prop
   collapse_spends_key :
     ∀ {ρ : ℂ} {p : ℝ},
@@ -1489,6 +1489,7 @@ cannot be handed to any operator. -/
 def classify
     (process : Process) (ops : OperatorFamily) (ρ : ℂ) (p : ℝ) :
     EngineOutcome :=
+  open Classical in
   if GenerativeFailure process ρ p then
     EngineOutcome.generativeFailure
   else if CoordinationFailure ops ρ p then
