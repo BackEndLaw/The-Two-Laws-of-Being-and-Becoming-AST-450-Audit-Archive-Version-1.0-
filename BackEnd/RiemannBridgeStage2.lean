@@ -1,4 +1,4 @@
-import Mathlib
+import Mathlib 
 
 /-!
 # The zeros in the law's coordinates — Stage 2, Theorem 3
